@@ -634,7 +634,7 @@
      ====================================================== */
   function reindeerTrain(level) {
     const N = 18, C = 20, W = N * C, H = N * C;
-    const interval = [0, 0.15, 0.115, 0.09][level];
+    const interval = [0, 0.15, 0.115, 0.09][level]; // seconds per step
     const OBST = {
       1: [],
       2: [[8, 4], [9, 4], [8, 13], [9, 13]],
@@ -642,7 +642,10 @@
     }[level];
     const DIRS = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
     const fx = makeFx();
-    let api, snake, dir, queue, food, acc, swipe, t;
+    // prev = where each reindeer was before the last step. Drawing slides
+    // every reindeer from prev to its current square during the step, so
+    // the train glides instead of jumping one square at a time.
+    let api, snake, prev, facing, dir, queue, food, acc, swipe, clock;
 
     const isObstacle = (x, y) => OBST.some(([ox, oy]) => ox === x && oy === y);
     const onSnake = (x, y) => snake.some((s) => s.x === x && s.y === y);
@@ -653,7 +656,7 @@
         x = randInt(0, N - 1);
         y = randInt(0, N - 1);
       } while ((onSnake(x, y) || isObstacle(x, y)) && ++tries < 1000);
-      food = { x, y };
+      food = { x, y, born: clock };
     }
 
     function turn(name) {
@@ -665,15 +668,41 @@
       if (queue.length < 3) queue.push(d);
     }
 
+    function step() {
+      if (queue.length) dir = queue.shift();
+      const head = { x: snake[0].x + dir[0], y: snake[0].y + dir[1] };
+      const eating = head.x === food.x && head.y === food.y;
+      const body = eating ? snake : snake.slice(0, -1);
+      const hitWall = head.x < 0 || head.y < 0 || head.x >= N || head.y >= N;
+      if (hitWall || body.some((s) => s.x === head.x && s.y === head.y) || isObstacle(head.x, head.y)) {
+        acc = interval; // freeze the drawing exactly on the squares
+        prev = snake.map((s) => ({ ...s }));
+        api.over(t(hitWall ? 'snake.fence' : 'snake.crash'));
+        return false;
+      }
+      prev = snake.map((s) => ({ ...s }));
+      snake.unshift(head);
+      if (eating) {
+        api.addScore(1);
+        fx.burst(food.x * C + C / 2, food.y * C + C / 2, '#ff9f1c', 12, 120);
+        placeFood();
+      } else {
+        snake.pop();
+      }
+      return true;
+    }
+
     return {
       W, H,
       init(a) {
         api = a;
         snake = [{ x: 6, y: 9 }, { x: 5, y: 9 }, { x: 4, y: 9 }];
+        prev = snake.map((s) => ({ ...s }));
+        facing = snake.map(() => 1); // 1 = facing right, -1 = facing left
         dir = [1, 0];
         queue = [];
         acc = 0;
-        t = 0;
+        clock = 0;
         placeFood();
         fx.clear();
       },
@@ -693,27 +722,11 @@
       },
       update(dt) {
         acc += dt;
-        t += dt;
+        clock += dt;
         fx.update(dt);
         while (acc >= interval) {
           acc -= interval;
-          if (queue.length) dir = queue.shift();
-          const head = { x: snake[0].x + dir[0], y: snake[0].y + dir[1] };
-          const eating = head.x === food.x && head.y === food.y;
-          const body = eating ? snake : snake.slice(0, -1);
-          const hitWall = head.x < 0 || head.y < 0 || head.x >= N || head.y >= N;
-          if (hitWall || body.some((s) => s.x === head.x && s.y === head.y) || isObstacle(head.x, head.y)) {
-            api.over(t(hitWall ? 'snake.fence' : 'snake.crash'));
-            return;
-          }
-          snake.unshift(head);
-          if (eating) {
-            api.addScore(1);
-            fx.burst(food.x * C + C / 2, food.y * C + C / 2, '#ff9f1c', 10, 120);
-            placeFood();
-          } else {
-            snake.pop();
-          }
+          if (!step()) return;
         }
       },
       draw(ctx) {
@@ -724,23 +737,47 @@
           }
         }
         for (const [ox, oy] of OBST) drawEmoji(ctx, '⛄', ox * C + C / 2, oy * C + C / 2, 19);
-        drawEmoji(ctx, '🥕', food.x * C + C / 2, food.y * C + C / 2 + Math.sin(t * 6) * 1.5, 17);
+
+        // carrot: pops in when it appears, then bobs gently
+        const grow = Math.min(1, (clock - food.born) / 0.25);
+        drawEmoji(ctx, '🥕', food.x * C + C / 2, food.y * C + C / 2 + Math.sin(clock * 5) * 1.5,
+          17 * (grow < 1 ? 0.4 + grow * 0.6 : 1));
+
+        // smooth position of every reindeer: slide from prev to the current square
+        const k = Math.min(1, acc / interval);
+        const pts = snake.map((s, i) => {
+          const from = prev[i] || s; // a new reindeer (after eating) starts where it is
+          return {
+            x: (from.x + (s.x - from.x) * k) * C + C / 2,
+            y: (from.y + (s.y - from.y) * k) * C + C / 2,
+            dx: s.x - from.x,
+          };
+        });
 
         // reins connecting the reindeer
         ctx.strokeStyle = '#8b5a2b';
         ctx.lineWidth = 2;
+        ctx.lineJoin = 'round';
         ctx.beginPath();
-        snake.forEach((s, i) => {
-          const px = s.x * C + C / 2, py = s.y * C + C / 2;
-          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-        });
+        pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
         ctx.stroke();
 
-        for (let i = snake.length - 1; i >= 0; i--) {
-          const s = snake[i];
-          // which way is this reindeer walking? (the emoji faces left)
-          const dx = i === 0 ? dir[0] : snake[i - 1].x - s.x;
-          drawEmoji(ctx, '🦌', s.x * C + C / 2, s.y * C + C / 2, i === 0 ? 22 : 18, 0, dx > 0);
+        while (facing.length < pts.length) facing.push(facing[facing.length - 1] || 1);
+        for (let i = pts.length - 1; i >= 0; i--) {
+          const p = pts[i];
+          // turn around smoothly (the emoji is squeezed, then flipped) instead of snapping
+          const target = p.dx > 0 ? 1 : p.dx < 0 ? -1 : facing[i] >= 0 ? 1 : -1;
+          facing[i] += (target - facing[i]) * 0.25;
+          if (Math.abs(target - facing[i]) < 0.02) facing[i] = target;
+
+          // little walking bob, a bit out of step for each reindeer
+          const bob = api && !api.done ? Math.sin(clock * 14 - i * 0.9) * 1.2 : 0;
+          const size = i === 0 ? 22 : 18;
+          ctx.save();
+          ctx.translate(p.x, p.y + bob);
+          ctx.scale(Math.max(0.15, Math.abs(facing[i])), 1);
+          drawEmoji(ctx, '🦌', 0, 0, size, 0, facing[i] > 0); // the emoji faces left
+          ctx.restore();
         }
         fx.draw(ctx);
       },
@@ -758,7 +795,7 @@
       { e: '🎄', w: 24, h: 40, s: 46 },
     ];
     const fx = makeFx();
-    let api, p, obstacles, speed, dist, nextGap, t;
+    let api, p, obstacles, speed, dist, nextGap, clock;
 
     function jump() {
       if (p.ground) {
@@ -792,7 +829,7 @@
         speed = [0, 250, 290, 330][level];
         dist = 0;
         nextGap = 320;
-        t = 0;
+        clock = 0;
         fx.clear();
       },
       key(code, down) {
@@ -805,7 +842,7 @@
         else if (type === 'up') release();
       },
       update(dt) {
-        t += dt;
+        clock += dt;
         speed = Math.min(speed + dt * (4 + level * 2), 620);
         dist += speed * dt;
         api.setScore(Math.floor(dist / 25));
@@ -847,7 +884,7 @@
 
         for (const o of obstacles) drawEmoji(ctx, o.e, o.x, GY - o.s / 2 + 3, o.s);
 
-        const bob = p.ground ? Math.sin(t * 18) * 0.08 : -0.15;
+        const bob = p.ground ? Math.sin(clock * 18) * 0.08 : -0.15;
         drawEmoji(ctx, '🧝', p.x, p.y - 20, 40, bob);
         fx.draw(ctx);
       },
