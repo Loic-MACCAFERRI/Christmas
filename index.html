@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Christmas Tree</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
+  <link rel="alternate icon" href="favicon.ico">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="intro">
+  <!-- Night sky with twinkling stars (filled by script.js) -->
+  <div class="sky" id="sky" aria-hidden="true"></div>
+
+  <!-- Falling snow -->
+  <canvas id="snow" aria-hidden="true"></canvas>
+
+  <main class="scene">
+    <div class="intro-title" aria-hidden="true" data-i18n="intro.title">Merry Christmas</div>
+    <svg id="tree" class="lights-on" viewBox="0 0 400 540" role="img" aria-label="Decorated Christmas tree" data-i18n-aria="tree.aria">
+      <defs>
+        <!-- Tree body: colours come from CSS variables set by the palette -->
+        <linearGradient id="treeGrad" x1="0" y1="0" x2="1" y2="0.35">
+          <stop offset="0" class="stop-light" />
+          <stop offset="0.55" class="stop-mid" />
+          <stop offset="1" class="stop-dark" />
+        </linearGradient>
+
+        <linearGradient id="trunkGrad" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stop-color="#7a4a24" />
+          <stop offset="0.5" stop-color="#5a341a" />
+          <stop offset="1" stop-color="#3a210f" />
+        </linearGradient>
+
+        <radialGradient id="snowMound" cx="0.5" cy="0.3" r="0.7">
+          <stop offset="0" stop-color="#ffffff" />
+          <stop offset="1" stop-color="#cdd9f0" />
+        </radialGradient>
+
+        <!-- Shine overlay shared by every ornament -->
+        <radialGradient id="ballShine" cx="0.35" cy="0.3" r="0.75">
+          <stop offset="0" stop-color="#ffffff" stop-opacity="0.95" />
+          <stop offset="0.22" stop-color="#ffffff" stop-opacity="0.25" />
+          <stop offset="0.55" stop-color="#000000" stop-opacity="0" />
+          <stop offset="1" stop-color="#000000" stop-opacity="0.5" />
+        </radialGradient>
+
+        <linearGradient id="capGrad" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stop-color="#f7e08a" />
+          <stop offset="1" stop-color="#a8841f" />
+        </linearGradient>
+
+        <!-- Star -->
+        <radialGradient id="starGrad" cx="0.5" cy="0.45" r="0.6">
+          <stop offset="0" stop-color="#fffbe0" />
+          <stop offset="0.45" stop-color="#ffd84a" />
+          <stop offset="1" stop-color="#e0a100" />
+        </radialGradient>
+
+        <radialGradient id="halo" gradientUnits="userSpaceOnUse" cx="200" cy="56" r="95">
+          <stop offset="0" stop-color="#ffe9a0" stop-opacity="0.85" />
+          <stop offset="0.3" stop-color="#ffd24a" stop-opacity="0.35" />
+          <stop offset="1" stop-color="#ffc400" stop-opacity="0" />
+        </radialGradient>
+
+        <filter id="starGlow" x="-100%" y="-100%" width="300%" height="300%">
+          <feGaussianBlur in="SourceGraphic" stdDeviation="5" result="blur" />
+          <feMerge>
+            <feMergeNode in="blur" />
+            <feMergeNode in="blur" />
+            <feMergeNode in="SourceGraphic" />
+          </feMerge>
+        </filter>
+
+        <filter id="bulbGlow" x="-200%" y="-200%" width="500%" height="500%">
+          <feGaussianBlur in="SourceGraphic" stdDeviation="2.6" result="blur" />
+          <feMerge>
+            <feMergeNode in="blur" />
+            <feMergeNode in="blur" />
+            <feMergeNode in="SourceGraphic" />
+          </feMerge>
+        </filter>
+
+        <filter id="tierShadow" x="-10%" y="-10%" width="120%" height="130%">
+          <feDropShadow dx="0" dy="7" stdDeviation="5" flood-color="#000" flood-opacity="0.35" />
+        </filter>
+      </defs>
+
+      <!-- Layers, back to front (filled by script.js) -->
+      <g id="trunk"></g>
+      <g id="tiers"></g>
+      <g id="wires"></g>
+      <g id="balls"></g>
+      <g id="bulbs"></g>
+      <g id="star"></g>
+    </svg>
+    <div class="ground" aria-hidden="true"></div>
+  </main>
+
+  <!-- Quote of the day (filled by quote.js) -->
+  <aside class="daily-quote" aria-label="Quote of the day" data-i18n-aria="quote.label">
+    <p class="quote-label"><span data-i18n="quote.label">Quote of the day</span> · <span id="quote-date"></span></p>
+    <blockquote id="quote-text"></blockquote>
+    <p class="quote-author" id="quote-author"></p>
+  </aside>
+
+  <aside class="panel" aria-label="Tree settings" data-i18n-aria="panel.aria">
+    <!-- ===== Settings view ===== -->
+    <div class="view" id="settings-view">
+      <header class="panel-header">
+        <div>
+          <h1 data-i18n="panel.title">Christmas Tree</h1>
+          <p class="subtitle" data-i18n="panel.subtitle">Decorate it your way</p>
+        </div>
+        <div class="lang-switch" role="group" aria-label="Language" data-i18n-aria="lang.aria">
+          <button type="button" data-lang="en" aria-pressed="true" title="English">EN</button>
+          <button type="button" data-lang="fr" aria-pressed="false" title="Français">FR</button>
+        </div>
+      </header>
+
+      <section class="control">
+        <div class="control-head">
+          <label for="ball-count" data-i18n="ornaments">Ornaments</label>
+          <output id="ball-count-value" for="ball-count">24</output>
+        </div>
+        <input type="range" id="ball-count" min="0" max="60" step="1" value="24">
+      </section>
+
+      <section class="control toggles">
+        <label class="switch">
+          <span class="switch-label" data-i18n="lights">Lights</span>
+          <input type="checkbox" id="lights-toggle" role="switch" checked>
+          <span class="track" aria-hidden="true"><span class="thumb"></span></span>
+        </label>
+        <label class="switch">
+          <span class="switch-label" data-i18n="snow">Snow</span>
+          <input type="checkbox" id="snow-toggle" role="switch" checked>
+          <span class="track" aria-hidden="true"><span class="thumb"></span></span>
+        </label>
+        <div class="snow-amount" id="snow-amount-wrap">
+          <div class="control-head">
+            <label for="snow-amount" data-i18n="snow.amount">Snow amount</label>
+            <output id="snow-amount-value" for="snow-amount">Medium</output>
+          </div>
+          <input type="range" id="snow-amount" min="5" max="100" step="5" value="40">
+        </div>
+      </section>
+
+      <section class="control">
+        <h2 id="palette-label" data-i18n="palette.label">Color palette</h2>
+        <div class="palettes" id="palettes" role="group" aria-labelledby="palette-label"></div>
+      </section>
+
+      <button type="button" id="shuffle" class="btn" data-i18n="shuffle">Shuffle ornaments</button>
+    </div>
+
+    <!-- ===== Palette editor view ===== -->
+    <div class="view" id="editor-view" hidden>
+      <header class="editor-header">
+        <button type="button" class="icon-btn" id="editor-back" aria-label="Back to settings" data-i18n-aria="editor.back">&larr;</button>
+        <div>
+          <h1 id="editor-title">New palette</h1>
+          <p class="subtitle" data-i18n="editor.live">Changes show live on the tree</p>
+        </div>
+      </header>
+
+      <section class="control">
+        <label class="field-label" for="palette-name" data-i18n="editor.name">Name</label>
+        <input type="text" id="palette-name" class="text-input" maxlength="20" autocomplete="off">
+      </section>
+
+      <section class="control">
+        <h2 data-i18n="editor.tree">Tree</h2>
+        <div class="color-list">
+          <div class="color-item">
+            <label class="swatch-input" id="tree-swatch">
+              <input type="color" id="tree-color" aria-label="Branch colour" data-i18n-aria="editor.branch">
+            </label>
+          </div>
+          <span class="color-hint" data-i18n="editor.branch">Branch colour</span>
+        </div>
+      </section>
+
+      <section class="control">
+        <h2 data-i18n="ornaments">Ornaments</h2>
+        <div class="color-list" id="ball-colors"></div>
+      </section>
+
+      <section class="control">
+        <h2 data-i18n="lights">Lights</h2>
+        <div class="color-list" id="light-colors"></div>
+      </section>
+
+      <div class="editor-actions">
+        <button type="button" class="btn btn-primary" id="editor-save" data-i18n="editor.save">Save palette</button>
+        <button type="button" class="btn" id="editor-cancel" data-i18n="editor.cancel">Cancel</button>
+      </div>
+      <button type="button" class="btn btn-danger" id="editor-delete" hidden data-i18n="editor.delete">Delete palette</button>
+    </div>
+  </aside>
+
+  <!-- Advent calendar -->
+  <button type="button" id="advent-button" class="advent-button" aria-label="Open the Advent calendar" title="Advent calendar" data-i18n-aria="advent.open" data-i18n-title="advent.short">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="3" y="5" width="18" height="16" rx="3" />
+      <path d="M3 10h18M8 3v4M16 3v4" />
+      <circle cx="8" cy="14.5" r="1.1" class="dot" />
+      <circle cx="12" cy="14.5" r="1.1" class="dot" />
+      <circle cx="16" cy="14.5" r="1.1" class="dot" />
+      <circle cx="8" cy="18" r="1.1" class="dot" />
+      <circle cx="12" cy="18" r="1.1" class="dot" />
+    </svg>
+  </button>
+
+  <dialog id="advent" class="advent" aria-labelledby="advent-title">
+    <div class="advent-inner">
+      <header class="advent-header">
+        <button type="button" id="advent-back" class="icon-btn" aria-label="Back to the calendar" data-i18n-aria="advent.back" hidden>&larr;</button>
+        <div class="advent-heading">
+          <h2 id="advent-title" data-i18n="advent.title">Advent Calendar</h2>
+          <p id="advent-status" class="advent-status"></p>
+        </div>
+        <button type="button" id="advent-reset" class="link-btn" data-i18n="advent.reset">↺ Reset calendar</button>
+        <button type="button" id="advent-close" class="advent-close" aria-label="Close" data-i18n-aria="close">&times;</button>
+      </header>
+      <div id="advent-calendar-view">
+        <div id="advent-grid" class="advent-grid"></div>
+        <div id="advent-surprise" class="advent-surprise" aria-live="polite"></div>
+      </div>
+      <div id="advent-game-view" hidden></div>
+    </div>
+  </dialog>
+
+  <script src="i18n.js"></script>
+  <script src="script.js"></script>
+  <script src="quote.js"></script>
+  <script src="games.js"></script>
+  <script src="advent.js"></script>
+</body>
+</html>
